@@ -66,7 +66,7 @@ variable "monthly_cost_budget_usd" {
 }
 
 variable "budget_alert_email" {
-  description = "Recipient of budget alerts. Set via TF_VAR_budget_alert_email (GitHub repo variable BUDGET_ALERT_EMAIL in CI)."
+  description = "Recipient of cost budget and daily token budget alerts. Set via TF_VAR_budget_alert_email (GitHub repo variable BUDGET_ALERT_EMAIL in CI)."
   type        = string
 
   validation {

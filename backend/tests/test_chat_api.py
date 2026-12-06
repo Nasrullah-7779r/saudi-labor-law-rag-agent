@@ -6,7 +6,7 @@ import json
 from typing import Any
 
 import pytest
-from fakes import FailingChatResponder
+from fakes import FailingChatResponder, RecordingChatMetrics
 from fastapi.testclient import TestClient
 
 from labor_law_agent.api import create_app
@@ -155,3 +155,13 @@ def test_chat_midstream_failure_reports_error_in_band() -> None:
     assert "boom" not in response.text
     assert _types(events)[0] == "start"
     assert _types(events)[-3:] == ["error", "finish", "[DONE]"]
+
+
+def test_chat_midstream_failure_still_reports_turn_finished() -> None:
+    metrics = RecordingChatMetrics()
+    client = TestClient(create_app(FailingChatResponder(), metrics=metrics))
+    assert client.post("/chat", json={"message": "hello"}).status_code == 200
+    assert len(metrics.turns) == 1
+    input_tokens, output_tokens, latency_ms = metrics.turns[0]
+    assert (input_tokens, output_tokens) == (0, 0)
+    assert latency_ms > 0

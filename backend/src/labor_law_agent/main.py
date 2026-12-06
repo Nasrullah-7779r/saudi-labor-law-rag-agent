@@ -3,7 +3,14 @@
 Env (set by Terraform): ``CHAT_MODEL_ID`` (fallback), ``CHAT_MODEL_PARAMETER_NAME``,
 ``CHAT_MODEL_PROVIDER``, ``CHAT_MAX_OUTPUT_TOKENS``,
 ``PINECONE_INDEX_NAME``, ``PINECONE_API_KEY_SECRET_ID``, ``USAGE_TABLE_NAME``,
-``IP_DAILY_QUESTION_QUOTA``, ``GLOBAL_DAILY_TOKEN_BUDGET``, ``CHECKPOINT_TABLE_NAME``. AWS access uses the Lambda role.
+``IP_DAILY_QUESTION_QUOTA``, ``GLOBAL_DAILY_TOKEN_BUDGET``, ``CHECKPOINT_TABLE_NAME``,
+``LANGSMITH_API_KEY_SECRET_ID`` (empty: no LangSmith tracing). AWS access uses the Lambda role.
+
+LangSmith tracing: LangChain traces every run when ``LANGSMITH_TRACING=true`` and
+``LANGSMITH_API_KEY`` are in the environment. Terraform sets the first (plus
+``LANGCHAIN_CALLBACKS_BACKGROUND=false`` so traces are sent before Lambda freezes the process);
+``build_app`` loads the key from Secrets Manager into the environment before any model runs
+(https://docs.langchain.com/langsmith/trace-with-langchain).
 
 Docs: ``init_chat_model(model, model_provider="bedrock_converse", max_tokens=...)``
 (https://docs.langchain.com/oss/python/langchain/models); ``BedrockEmbeddings`` embeds queries
@@ -15,10 +22,12 @@ https://github.com/langchain-ai/langchain-aws/tree/main/libs/langgraph-checkpoin
 
 from __future__ import annotations
 
+import logging
 import os
 from typing import Any
 
 import boto3
+from botocore.exceptions import ClientError
 from fastapi import FastAPI
 from langchain.chat_models import init_chat_model
 from langchain_aws import BedrockEmbeddings
@@ -31,6 +40,7 @@ from pydantic import BaseModel
 from labor_law_agent.agent import build_agent
 from labor_law_agent.agent_responder import AgentChatResponder
 from labor_law_agent.api import create_app
+from labor_law_agent.chat_metrics import CloudWatchChatMetrics
 from labor_law_agent.chat_model_switch import ChatModelSelector, SwitchingAgentProvider
 from labor_law_agent.ingest.embeddings import COHERE_MULTILINGUAL_MODEL_ID
 from labor_law_agent.retrieval import PineconeLawRetriever
@@ -56,6 +66,7 @@ class AgentSettings(BaseModel):
     ip_daily_question_quota: int = DEFAULT_IP_DAILY_QUESTION_QUOTA
     global_daily_token_budget: int = DEFAULT_GLOBAL_DAILY_TOKEN_BUDGET
     checkpoint_table_name: str
+    langsmith_api_key_secret_id: str = ""
 
     @classmethod
     def from_env(cls) -> AgentSettings:
@@ -65,10 +76,29 @@ class AgentSettings(BaseModel):
         )
 
 
+def _load_langsmith_api_key(secrets: Any, secret_id: str) -> None:
+    """Put the LangSmith key in the environment, or turn tracing off if it has no value yet.
+
+    Tracing is optional: a secret whose value was never set must not stop the chat API.
+    """
+    try:
+        os.environ["LANGSMITH_API_KEY"] = secrets.get_secret_value(SecretId=secret_id)[
+            "SecretString"
+        ]
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "ResourceNotFoundException":
+            raise
+        logging.getLogger(__name__).warning("LangSmith API key not set; tracing is off")
+        os.environ["LANGSMITH_TRACING"] = "false"
+
+
 def build_app(settings: AgentSettings) -> FastAPI:
-    pinecone_api_key = boto3.client("secretsmanager").get_secret_value(
+    secrets = boto3.client("secretsmanager")
+    pinecone_api_key = secrets.get_secret_value(
         SecretId=settings.pinecone_api_key_secret_id
     )["SecretString"]
+    if settings.langsmith_api_key_secret_id:
+        _load_langsmith_api_key(secrets, settings.langsmith_api_key_secret_id)
     vector_store = PineconeVectorStore(
         index=Pinecone(api_key=pinecone_api_key).Index(name=settings.pinecone_index_name),
         embedding=BedrockEmbeddings(model_id=COHERE_MULTILINGUAL_MODEL_ID),
@@ -109,6 +139,7 @@ def build_app(settings: AgentSettings) -> FastAPI:
     return create_app(
         responder, guard,
         cors_origins=(settings.frontend_origin,) if settings.frontend_origin else (),
+        metrics=CloudWatchChatMetrics(),
     )
 
 
