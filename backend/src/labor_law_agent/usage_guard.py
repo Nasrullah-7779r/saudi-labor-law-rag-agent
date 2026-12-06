@@ -17,10 +17,14 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal, Protocol
+from typing import TYPE_CHECKING, Literal, Protocol
 
 from botocore.exceptions import ClientError
 from pydantic import BaseModel
+
+if TYPE_CHECKING:
+    # Type-only: stubs are a dev dependency (types-boto3), not in the Lambda image.
+    from types_boto3_dynamodb.client import DynamoDBClient
 
 QuotaReason = Literal["ip_quota", "global_budget"]
 # Keep items a day past their window so late `record` calls still land on the same item.
@@ -57,7 +61,7 @@ class DynamoUsageGuard:
         self,
         table_name: str,
         limits: UsageLimits,
-        dynamodb_client: Any,
+        dynamodb_client: DynamoDBClient,
         now: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         self._table = table_name

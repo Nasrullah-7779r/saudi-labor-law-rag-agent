@@ -24,6 +24,7 @@ dev = [
     "mypy>=1.11",
     "httpx>=0.28.1",
     "moto[dynamodb]>=5",
+    "types-boto3[bedrock-runtime,dynamodb,secretsmanager,ssm]>=1.44.19",
 ]
 
 [build-system]
