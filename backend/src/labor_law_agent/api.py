@@ -7,18 +7,19 @@ stub app with no AWS access: `uvicorn labor_law_agent.api:app`.
 from __future__ import annotations
 
 import asyncio
-import json
-import logging
+import time
 import uuid
 from collections.abc import AsyncIterator
 from typing import Annotated, Literal
 
+from aws_lambda_powertools import Logger
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError
 
 from labor_law_agent.chat import ChatResponder, ChatTurn, StubChatResponder
+from labor_law_agent.chat_metrics import ChatMetrics, NoChatMetrics
 from labor_law_agent.stream_events import (
     SSE_DONE,
     UI_MESSAGE_STREAM_HEADER,
@@ -26,12 +27,14 @@ from labor_law_agent.stream_events import (
     ErrorPart,
     FinishPart,
     StartPart,
+    ToolStatusPart,
     UsagePart,
     encode_sse,
 )
 from labor_law_agent.usage_guard import Admission, QuotaExceeded, QuotaReason, UsageGuard
 
-logger = logging.getLogger(__name__)
+# Structured JSON logs; service name from POWERTOOLS_SERVICE_NAME (set by Terraform).
+logger = Logger()
 
 MAX_MESSAGE_CHARS = 2000
 MAX_THREAD_ID_CHARS = 128
@@ -56,19 +59,36 @@ class QuotaExceededResponse(BaseModel):
     error: QuotaReason
 
 
-def _source_ip(request: Request) -> str:
+class _GatewayIdentity(BaseModel):
+    sourceIp: str = Field(min_length=1)
+
+
+class _GatewayRequestContext(BaseModel):
+    """The parts of API Gateway's request context this API reads (wire names kept)."""
+
+    model_config = ConfigDict(extra="ignore")
+    requestId: str | None = None
+    identity: _GatewayIdentity | None = None
+
+
+def _gateway_context(request: Request) -> _GatewayRequestContext | None:
+    raw = request.headers.get(REQUEST_CONTEXT_HEADER)
+    if not raw:
+        return None
+    try:
+        return _GatewayRequestContext.model_validate_json(raw)
+    except ValidationError:
+        logger.warning("unparseable request context header")
+        return None
+
+
+def _source_ip(request: Request, context: _GatewayRequestContext | None) -> str:
     """API Gateway's `identity.sourceIp`; `X-Forwarded-For` is client-controlled, so ignored.
 
     Falls back to the socket peer when run without the adapter (local dev, tests).
     """
-    raw = request.headers.get(REQUEST_CONTEXT_HEADER)
-    if raw:
-        try:
-            ip = json.loads(raw)["identity"]["sourceIp"]
-            if isinstance(ip, str) and ip:
-                return ip
-        except (ValueError, KeyError, TypeError):
-            logger.warning("unparseable request context header")
+    if context is not None and context.identity is not None:
+        return context.identity.sourceIp
     return request.client.host if request.client else "unknown"
 
 
@@ -77,20 +97,41 @@ async def _message_stream(
     turn: ChatTurn,
     guard: UsageGuard | None,
     admission: Admission | None,
+    metrics: ChatMetrics,
 ) -> AsyncIterator[str]:
+    started = time.perf_counter()
+    input_tokens = output_tokens = 0
     yield encode_sse(StartPart(messageId=f"msg-{uuid.uuid4().hex}"))
     try:
         async for part in responder.respond(turn):
-            if isinstance(part, UsagePart) and guard is not None and admission is not None:
-                part.data.remaining_questions = admission.remaining_questions
-                await asyncio.to_thread(
-                    guard.record, part.data.input_tokens + part.data.output_tokens
-                )
+            if isinstance(part, ToolStatusPart) and part.data.state == "running":
+                metrics.tool_called(part.data.tool)
+            if isinstance(part, UsagePart):
+                input_tokens += part.data.input_tokens
+                output_tokens += part.data.output_tokens
+                if guard is not None and admission is not None:
+                    part.data.remaining_questions = admission.remaining_questions
+                    daily_total = await asyncio.to_thread(
+                        guard.record, part.data.input_tokens + part.data.output_tokens
+                    )
+                    if daily_total is not None:
+                        metrics.global_daily_tokens(daily_total)
             yield encode_sse(part)
     except Exception:
         # Headers (200) are already sent; report the failure in-band.
         logger.exception("chat stream failed", extra={"thread_id": turn.thread_id})
         yield encode_sse(ErrorPart(errorText="Something went wrong. Please try again."))
+    latency_ms = (time.perf_counter() - started) * 1000
+    metrics.turn_finished(input_tokens, output_tokens, latency_ms)
+    logger.info(
+        "chat turn finished",
+        extra={
+            "thread_id": turn.thread_id,
+            "input_tokens": input_tokens,
+            "output_tokens": output_tokens,
+            "latency_ms": round(latency_ms),
+        },
+    )
     yield encode_sse(FinishPart())
     yield SSE_DONE
 
@@ -99,8 +140,13 @@ def create_app(
     responder: ChatResponder,
     guard: UsageGuard | None = None,
     cors_origins: tuple[str, ...] = (),
+    metrics: ChatMetrics | None = None,
 ) -> FastAPI:
-    """``guard=None`` disables quotas (stub app, tests that don't exercise them)."""
+    """``guard=None`` disables quotas (stub app, tests that don't exercise them).
+
+    ``metrics=None`` emits no metrics.
+    """
+    chat_metrics: ChatMetrics = metrics if metrics is not None else NoChatMetrics()
     app = FastAPI(title="Saudi Labor Law RAG Agent")
     # FastAPI 0.162: explicit origins, no credentials; expose the follow-up thread header.
     # https://fastapi.tiangolo.com/tutorial/cors/
@@ -123,17 +169,25 @@ def create_app(
     async def chat(
         request: ChatRequest, http_request: Request
     ) -> StreamingResponse | JSONResponse:
+        context = _gateway_context(http_request)
+        # Lambda Web Adapter serves one request at a time per instance, so a process-wide
+        # correlation id cannot leak into another request's logs.
+        logger.set_correlation_id(context.requestId if context else None)
         admission: Admission | None = None
         if guard is not None:
             try:
-                admission = await asyncio.to_thread(guard.admit, _source_ip(http_request))
+                admission = await asyncio.to_thread(
+                    guard.admit, _source_ip(http_request, context)
+                )
             except QuotaExceeded as e:
+                chat_metrics.quota_rejected(e.reason)
+                logger.info("question rejected", extra={"reason": e.reason})
                 return JSONResponse(
                     status_code=429, content=QuotaExceededResponse(error=e.reason).model_dump()
                 )
         turn = ChatTurn(message=request.message, thread_id=request.thread_id or uuid.uuid4().hex)
         return StreamingResponse(
-            _message_stream(responder, turn, guard, admission),
+            _message_stream(responder, turn, guard, admission, chat_metrics),
             media_type="text/event-stream",
             headers={
                 UI_MESSAGE_STREAM_HEADER: UI_MESSAGE_STREAM_VERSION,

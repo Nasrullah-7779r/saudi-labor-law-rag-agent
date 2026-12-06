@@ -9,7 +9,7 @@ from typing import Any
 
 import boto3
 import pytest
-from fakes import RecordingChatResponder
+from fakes import RecordingChatMetrics, RecordingChatResponder, ToolCallingChatResponder
 from fastapi.testclient import TestClient
 from moto import mock_aws
 
@@ -167,3 +167,65 @@ def test_items_carry_expires_at_after_their_day(client: TestClient, ddb: Any) ->
     for pk in ("ip#2026-01-10#1.1.1.1", "global#2026-01-10"):
         item = ddb.get_item(TableName=TABLE, Key={"pk": {"S": pk}})["Item"]
         assert int(item["expires_at"]["N"]) > day_end
+
+
+def _guard(ddb: Any, clock: Clock) -> DynamoUsageGuard:
+    return DynamoUsageGuard(
+        TABLE,
+        UsageLimits(ip_daily_question_quota=IP_QUOTA, global_daily_token_budget=TOKEN_BUDGET),
+        ddb,
+        now=clock,
+    )
+
+
+def test_record_returns_running_daily_total_and_none_for_no_tokens(
+    ddb: Any, clock: Clock
+) -> None:
+    guard = _guard(ddb, clock)
+    assert guard.record(15) == 15
+    assert guard.record(10) == 25
+    assert guard.record(0) is None
+    assert guard.record(-3) is None
+    clock.now = datetime(2026, 1, 11, 0, 0, 1, tzinfo=UTC)
+    assert guard.record(7) == 7
+
+
+def test_turn_reports_tokens_latency_daily_total_and_running_tools_only(
+    ddb: Any, clock: Clock
+) -> None:
+    metrics = RecordingChatMetrics()
+    client = TestClient(
+        create_app(
+            ToolCallingChatResponder(input_tokens=10, output_tokens=5),
+            _guard(ddb, clock),
+            metrics=metrics,
+        )
+    )
+    assert _ask(client, "1.1.1.1").status_code == 200
+    assert _ask(client, "1.1.1.1").status_code == 200
+
+    # One "running" per turn; the "done" parts are not counted.
+    assert metrics.tool_calls == ["search_labor_law", "search_labor_law"]
+    assert [(i, o) for i, o, _ in metrics.turns] == [(10, 5), (10, 5)]
+    assert all(latency > 0 for _, _, latency in metrics.turns)
+    assert metrics.daily_totals == [15, 30]
+    assert metrics.quota_rejections == []
+
+
+def test_quota_rejection_reports_reason(ddb: Any, clock: Clock) -> None:
+    metrics = RecordingChatMetrics()
+    client = TestClient(
+        create_app(RecordingChatResponder(), _guard(ddb, clock), metrics=metrics)
+    )
+    for _ in range(IP_QUOTA):
+        assert _ask(client, "1.1.1.1").status_code == 200
+    assert _ask(client, "1.1.1.1").status_code == 429
+    assert metrics.quota_rejections == ["ip_quota"]
+
+    ddb.put_item(
+        TableName=TABLE,
+        Item={"pk": {"S": "global#2026-01-10"}, "tokens": {"N": str(TOKEN_BUDGET)}},
+    )
+    assert _ask(client, "2.2.2.2").status_code == 429
+    assert metrics.quota_rejections == ["ip_quota", "global_budget"]
+    assert len(metrics.turns) == IP_QUOTA  # rejected questions start no turn

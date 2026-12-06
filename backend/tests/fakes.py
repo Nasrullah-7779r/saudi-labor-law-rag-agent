@@ -16,7 +16,16 @@ from pydantic import Field
 from labor_law_agent.chat import ChatTurn
 from labor_law_agent.ingest.parser import Article
 from labor_law_agent.retrieval import RetrievedArticle
-from labor_law_agent.stream_events import StreamPart, TextStartPart, Usage, UsagePart
+from labor_law_agent.stream_events import (
+    StreamPart,
+    TextStartPart,
+    ToolName,
+    ToolStatus,
+    ToolStatusPart,
+    Usage,
+    UsagePart,
+)
+from labor_law_agent.usage_guard import QuotaReason
 
 _TOKEN = re.compile(r"\w+")
 
@@ -65,6 +74,44 @@ class RecordingChatResponder:
         self.turns.append(turn)
         yield TextStartPart(id="text-1")
         yield UsagePart(data=self._usage.model_copy())
+
+
+class ToolCallingChatResponder:
+    """ChatResponder fake: one search tool call (running, then done), then one usage part."""
+
+    def __init__(self, input_tokens: int = 10, output_tokens: int = 5) -> None:
+        self._usage = Usage(
+            input_tokens=input_tokens, output_tokens=output_tokens, remaining_questions=0
+        )
+
+    async def respond(self, turn: ChatTurn) -> AsyncIterator[StreamPart]:
+        yield ToolStatusPart(data=ToolStatus(tool="search_labor_law", state="running"))
+        yield ToolStatusPart(
+            data=ToolStatus(tool="search_labor_law", state="done", article_nos=[77])
+        )
+        yield UsagePart(data=self._usage.model_copy())
+
+
+class RecordingChatMetrics:
+    """ChatMetrics fake: keeps every call as a plain value for assertions."""
+
+    def __init__(self) -> None:
+        self.quota_rejections: list[QuotaReason] = []
+        self.tool_calls: list[ToolName] = []
+        self.turns: list[tuple[int, int, float]] = []
+        self.daily_totals: list[int] = []
+
+    def quota_rejected(self, reason: QuotaReason) -> None:
+        self.quota_rejections.append(reason)
+
+    def tool_called(self, tool: ToolName) -> None:
+        self.tool_calls.append(tool)
+
+    def turn_finished(self, input_tokens: int, output_tokens: int, latency_ms: float) -> None:
+        self.turns.append((input_tokens, output_tokens, latency_ms))
+
+    def global_daily_tokens(self, total: int) -> None:
+        self.daily_totals.append(total)
 
 
 class ScriptedChatModel(BaseChatModel):
