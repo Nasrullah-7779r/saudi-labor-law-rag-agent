@@ -10,7 +10,11 @@ from __future__ import annotations
 
 import json
 from collections.abc import Sequence
-from typing import Any, Protocol
+from typing import TYPE_CHECKING, Protocol
+
+if TYPE_CHECKING:
+    # Type-only: stubs are a dev dependency (types-boto3), not in the image.
+    from types_boto3_bedrock_runtime.client import BedrockRuntimeClient
 
 COHERE_MULTILINGUAL_MODEL_ID = "cohere.embed-multilingual-v3"
 COHERE_EMBED_DIMENSION = 1024
@@ -27,14 +31,14 @@ class CohereBedrockEmbedder:
     """Embeds stored law text with Cohere Embed Multilingual v3 on Amazon Bedrock."""
 
     def __init__(
-        self, bedrock_runtime: Any, model_id: str = COHERE_MULTILINGUAL_MODEL_ID
+        self, bedrock_runtime: BedrockRuntimeClient, model_id: str = COHERE_MULTILINGUAL_MODEL_ID
     ) -> None:
         """
         Args:
             bedrock_runtime: A boto3 ``bedrock-runtime`` client.
             model_id: Bedrock model id; defaults to the multilingual v3 model.
         """
-        self._client = bedrock_runtime  # boto3 "bedrock-runtime" client
+        self._client = bedrock_runtime
         self._model_id = model_id
 
     def embed_documents(self, texts: Sequence[str]) -> list[list[float]]:
