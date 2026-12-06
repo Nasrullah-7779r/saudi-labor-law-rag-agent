@@ -42,8 +42,11 @@ class UsageGuard(Protocol):
         """Count one question for ``source_ip``; raise ``QuotaExceeded`` if over a limit."""
         ...
 
-    def record(self, tokens: int) -> None:
-        """Add a finished turn's actual token usage to the day's global total."""
+    def record(self, tokens: int) -> int | None:
+        """Add a finished turn's actual token usage to the day's global total.
+
+        Returns the day's new total, or ``None`` when nothing was recorded.
+        """
         ...
 
 
@@ -101,11 +104,11 @@ class DynamoUsageGuard:
         asked = int(updated["Attributes"]["questions"]["N"])
         return Admission(remaining_questions=max(self._limits.ip_daily_question_quota - asked, 0))
 
-    def record(self, tokens: int) -> None:
+    def record(self, tokens: int) -> int | None:
         if tokens <= 0:
-            return
+            return None
         day, expires_at = self._day()
-        self._ddb.update_item(
+        updated = self._ddb.update_item(
             TableName=self._table,
             Key={"pk": {"S": f"global#{day}"}},
             UpdateExpression="ADD tokens :t SET expires_at = :exp",
@@ -113,4 +116,6 @@ class DynamoUsageGuard:
                 ":t": {"N": str(tokens)},
                 ":exp": {"N": str(expires_at)},
             },
+            ReturnValues="UPDATED_NEW",
         )
+        return int(updated["Attributes"]["tokens"]["N"])

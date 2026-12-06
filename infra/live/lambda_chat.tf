@@ -65,7 +65,8 @@ data "aws_iam_policy_document" "chat_lambda" {
   statement {
     actions = ["secretsmanager:GetSecretValue"]
     resources = [
-      aws_secretsmanager_secret.pinecone_api_key.arn, # Pinecone API key
+      aws_secretsmanager_secret.pinecone_api_key.arn,  # Pinecone API key
+      aws_secretsmanager_secret.langsmith_api_key.arn, # LangSmith API key (tracing)
     ]
   }
 
@@ -122,6 +123,12 @@ resource "aws_lambda_function" "chat" {
       IP_DAILY_QUESTION_QUOTA      = tostring(var.ip_daily_question_quota)
       GLOBAL_DAILY_TOKEN_BUDGET    = tostring(var.global_daily_token_budget)
       CHECKPOINT_TABLE_NAME        = aws_dynamodb_table.checkpoints.name
+      POWERTOOLS_SERVICE_NAME      = local.chat_metrics_service
+      LANGSMITH_TRACING            = "true"
+      LANGSMITH_PROJECT            = local.name
+      LANGSMITH_API_KEY_SECRET_ID  = aws_secretsmanager_secret.langsmith_api_key.name
+      # Send traces before the response ends; Lambda may freeze the process right after.
+      LANGCHAIN_CALLBACKS_BACKGROUND = "false"
     }
   }
 
