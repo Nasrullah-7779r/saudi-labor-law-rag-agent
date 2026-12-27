@@ -44,7 +44,7 @@ _CITED_ARTICLE_RE = re.compile(r"(?:Article|Art\.|المادة)\s*([0-9٠-٩]+)"
 _ARABIC_INDIC = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 
-def _cited_article_numbers(answer: str) -> set[int]:
+def cited_article_numbers(answer: str) -> set[int]:
     return {int(m.translate(_ARABIC_INDIC)) for m in _CITED_ARTICLE_RE.findall(answer)}
 
 
@@ -163,7 +163,7 @@ class AgentChatResponder:
         if text_id is not None:
             yield TextEndPart(id=text_id)
         # Cite only retrieved articles the answer actually names, so chips match the text.
-        named = _cited_article_numbers("".join(answer))
+        named = cited_article_numbers("".join(answer))
         cited = {no: a for no, a in cited.items() if no in named}
         if cited:
             ranked = _rank(list(cited.values()))

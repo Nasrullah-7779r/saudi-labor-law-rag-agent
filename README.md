@@ -102,6 +102,28 @@ Known trade-offs (revisit once the live stack has real resources):
 - The deploy role has `AdministratorAccess`; scope it down. Protect `main` (required reviews + required `CI` checks), since any workflow on `main` can assume it.
 - Any same-repo PR can assume the read-only plan role. Fork PRs get no OIDC token, so their plan job fails.
 
+### Evals
+
+`backend/evals/labor_law_questions.json` holds 18 questions (9 Arabic, 9 English; 3 each of lookup, multi-article, calculator, follow-up, out-of-scope and law-is-silent) with reference answers and expected articles. The answers were drafted from the current Arabic BOE text on 2026-12-27. The owner reviewed them against an English translation; the Arabic questions and answers have not had a separate human review.
+
+The manual `Eval` workflow (Actions → Eval → Run workflow) asks a model every question once and scores each answer:
+
+- **Judge** (Claude Opus 4.6, one call per answer): correctness, groundedness, retrieval relevance. The scoring rules are `JUDGE_PROMPT` in `backend/src/labor_law_agent/evals/judge.py`.
+- **Exact checks**: expected articles cited, calculator inputs, SAR amount.
+
+It needs the repository secret `LANGSMITH_API_KEY` (a LangSmith service key) and `infra/bootstrap` applied. A run costs roughly $1 and counts toward the monthly AWS budget, which stops the live chat at 100%. It is not a deploy gate: with 3 questions per type, small score changes are noise, so read the failures.
+
+Each run uploads an artifact with:
+
+- `report.md`: scores overall, by language and by type, plus cost and answer time. Shows the change against `backend/evals/baseline.json` if that file exists.
+- `summary.json`: commit it as `backend/evals/baseline.json` to make a run the baseline.
+- `hand_check.csv`: 15 answers without the judge's verdicts. Fill in `your_verdict` (`correct` or `wrong`) before opening the report, then measure how often the judge agrees:
+
+```bash
+cd backend
+uv run python -m labor_law_agent.evals agreement --hand-check hand_check.csv --answers answers.json
+```
+
 ### Public chat UI
 
 `frontend/` is a Vite + React page using AI SDK UI's custom-backend SSE protocol.

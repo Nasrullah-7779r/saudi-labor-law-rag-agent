@@ -14,9 +14,7 @@ are sent by ``flush_langsmith_traces`` before the response stream closes);
 (https://docs.langchain.com/langsmith/trace-with-langchain).
 
 Docs: ``init_chat_model(model, model_provider="bedrock_converse", max_tokens=...)``
-(https://docs.langchain.com/oss/python/langchain/models); ``BedrockEmbeddings`` embeds queries
-with Cohere ``input_type="search_query"`` (langchain-aws 1.9); ``PineconeVectorStore(index=,
-embedding=)`` (langchain-pinecone 0.2); ``Pinecone(api_key).Index(name=)`` (pinecone 7.x);
+(https://docs.langchain.com/oss/python/langchain/models);
 ``DynamoDBSaver(table_name=, ttl_seconds=)`` (langgraph-checkpoint-aws 1.2,
 https://github.com/langchain-ai/langchain-aws/tree/main/libs/langgraph-checkpoint-aws).
 """
@@ -31,11 +29,8 @@ import boto3
 from botocore.exceptions import ClientError
 from fastapi import FastAPI
 from langchain.chat_models import init_chat_model
-from langchain_aws import BedrockEmbeddings
-from langchain_pinecone import PineconeVectorStore
 from langgraph.graph.state import CompiledStateGraph
 from langgraph_checkpoint_aws import DynamoDBSaver
-from pinecone import Pinecone
 from pydantic import BaseModel
 
 from labor_law_agent.agent import build_agent
@@ -43,9 +38,8 @@ from labor_law_agent.agent_responder import AgentChatResponder
 from labor_law_agent.api import create_app
 from labor_law_agent.chat_metrics import CloudWatchChatMetrics
 from labor_law_agent.chat_model_switch import ChatModelSelector, SwitchingAgentProvider
-from labor_law_agent.ingest.embeddings import COHERE_MULTILINGUAL_MODEL_ID
 from labor_law_agent.langsmith_flush import flush_langsmith_traces
-from labor_law_agent.retrieval import PineconeLawRetriever
+from labor_law_agent.pinecone_retriever import open_pinecone_law_retriever
 from labor_law_agent.usage_guard import DynamoUsageGuard, UsageLimits
 
 DEFAULT_CHAT_MODEL_ID = "zai.glm-4.7-flash"  # keep in sync with infra chat_model_id
@@ -101,11 +95,7 @@ def build_app(settings: AgentSettings) -> FastAPI:
     )["SecretString"]
     if settings.langsmith_api_key_secret_id:
         _load_langsmith_api_key(secrets, settings.langsmith_api_key_secret_id)
-    vector_store = PineconeVectorStore(
-        index=Pinecone(api_key=pinecone_api_key).Index(name=settings.pinecone_index_name),
-        embedding=BedrockEmbeddings(model_id=COHERE_MULTILINGUAL_MODEL_ID),
-    )
-    retriever = PineconeLawRetriever(vector_store)
+    retriever = open_pinecone_law_retriever(pinecone_api_key, settings.pinecone_index_name)
     # One saver shared across model switches, so a thread survives a model change.
     checkpointer = DynamoDBSaver(
         table_name=settings.checkpoint_table_name, ttl_seconds=THREAD_TTL_SECONDS
