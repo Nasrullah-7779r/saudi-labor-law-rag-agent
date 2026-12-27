@@ -11,7 +11,7 @@ from langchain_core.callbacks import CallbackManagerForLLMRun
 from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage, ToolCallChunk
 from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
-from pydantic import Field
+from pydantic import Field, SkipValidation
 
 from labor_law_agent.chat import ChatTurn
 from labor_law_agent.ingest.parser import Article
@@ -122,7 +122,8 @@ class ScriptedChatModel(BaseChatModel):
     A script entry that is an ``Exception`` is raised instead.
     """
 
-    script: list[AIMessage | Exception]
+    # Unvalidated: pydantic would run AIMessage's validator on an Exception entry and crash.
+    script: SkipValidation[list[AIMessage | Exception]]
     calls: int = 0
     seen: list[list[BaseMessage]] = Field(
         default_factory=list

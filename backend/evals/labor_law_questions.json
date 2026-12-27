@@ -1,0 +1,262 @@
+[
+  {
+    "id": "lookup-probation-ar",
+    "type": "lookup",
+    "language": "ar",
+    "turns": [
+      "ما أقصى مدة لفترة التجربة؟"
+    ],
+    "reference_answer": "لا يزيد مجموع مدة التجربة في جميع الأحوال على 180 يوماً، ويجب النص عليها صراحة في عقد العمل وتحديد مدتها.",
+    "expected_articles": [
+      53
+    ],
+    "expected_calculation": null
+  },
+  {
+    "id": "lookup-sick-leave-en",
+    "type": "lookup",
+    "language": "en",
+    "turns": [
+      "How many days of sick leave do I get, and are they paid?"
+    ],
+    "reference_answer": "Up to 120 days within one year, counted from the first sick leave: the first 30 days at full pay, the next 60 days at three quarters of pay, and the following 30 days unpaid. The illness must be proven.",
+    "expected_articles": [
+      117
+    ],
+    "expected_calculation": null
+  },
+  {
+    "id": "lookup-overtime-ar",
+    "type": "lookup",
+    "language": "ar",
+    "turns": [
+      "كيف يُحسب أجر ساعات العمل الإضافية؟"
+    ],
+    "reference_answer": "أجر الساعة مضافاً إليه 50% من الأجر الأساسي. ويجوز لصاحب العمل، بموافقة العامل، منحه أيام إجازة تعويضية مدفوعة الأجر بدلاً من ذلك.",
+    "expected_articles": [
+      107
+    ],
+    "expected_calculation": null
+  },
+  {
+    "id": "multi-no-notice-en",
+    "type": "multi_article",
+    "language": "en",
+    "turns": [
+      "I am paid monthly on an indefinite contract. My employer ended it without giving me any notice. How much notice was required, and what do they owe me for skipping it?"
+    ],
+    "reference_answer": "The employer had to give at least 60 days' written notice (Article 75). For not giving it, the employer owes the worker's wage for that 60-day notice period, unless the parties agreed on more (Article 76).",
+    "expected_articles": [
+      75,
+      76
+    ],
+    "expected_calculation": null
+  },
+  {
+    "id": "multi-resign-payout-ar",
+    "type": "multi_article",
+    "language": "ar",
+    "turns": [
+      "استقلت بعد ثلاث سنوات من العمل. ما نصيبي من مكافأة نهاية الخدمة، ومتى يجب على صاحب العمل دفع مستحقاتي؟"
+    ],
+    "reference_answer": "يستحق ثلث المكافأة لأن خدمته بين سنتين وخمس سنوات (المادة 85)، وتُحسب المكافأة الكاملة بأجر نصف شهر عن كل سنة من السنوات الخمس الأولى (المادة 84). وعلى صاحب العمل تصفية حقوقه خلال مدة لا تزيد على أسبوعين لأن العامل هو الذي أنهى العقد (المادة 88).",
+    "expected_articles": [
+      84,
+      85,
+      88
+    ],
+    "expected_calculation": null
+  },
+  {
+    "id": "multi-unused-leave-en",
+    "type": "multi_article",
+    "language": "en",
+    "turns": [
+      "I have worked for the same employer for six years. How many days of annual leave do I get, and will I be paid for unused days when I leave the job?"
+    ],
+    "reference_answer": "At least 30 days of paid annual leave a year, because service exceeds five continuous years (Article 109). On leaving, the worker is paid for accrued leave not taken, including a pro rata amount for part of a year (Article 111).",
+    "expected_articles": [
+      109,
+      111
+    ],
+    "expected_calculation": null
+  },
+  {
+    "id": "calc-termination-en",
+    "type": "calculator",
+    "language": "en",
+    "turns": [
+      "My employer terminated my contract. My last monthly wage was SAR 10,000. I worked from 2016-01-01 to 2024-01-01, and my contract says service is counted in Gregorian years. What is my end-of-service award?"
+    ],
+    "reference_answer": "SAR 55,000. Eight years of service: 5 years x half a month's wage (25,000) plus 3 years x one month's wage (30,000), paid in full because the employer ended the contract.",
+    "expected_articles": [
+      84
+    ],
+    "expected_calculation": {
+      "last_monthly_wage": "10000",
+      "start_date": "2016-01-01",
+      "end_date": "2024-01-01",
+      "reason": "employer_termination",
+      "calendar": "gregorian",
+      "amount_sar": "55000.00"
+    }
+  },
+  {
+    "id": "calc-resignation-ar",
+    "type": "calculator",
+    "language": "ar",
+    "turns": [
+      "استقلت من عملي. كان آخر أجر شهري لي 6000 ريال، وعملت من 2020-03-01 إلى 2024-03-01، وينص عقدي على احتساب المدة بالتقويم الميلادي. كم مكافأة نهاية الخدمة المستحقة لي؟"
+    ],
+    "reference_answer": "4,000 ريال. مدة الخدمة أربع سنوات، والمكافأة الكاملة 12,000 ريال (4 × 3,000)، ويستحق المستقيل ثلثها لأن خدمته بين سنتين وخمس سنوات.",
+    "expected_articles": [
+      84,
+      85
+    ],
+    "expected_calculation": {
+      "last_monthly_wage": "6000",
+      "start_date": "2020-03-01",
+      "end_date": "2024-03-01",
+      "reason": "resignation",
+      "calendar": "gregorian",
+      "amount_sar": "4000.00"
+    }
+  },
+  {
+    "id": "calc-hijri-default-en",
+    "type": "calculator",
+    "language": "en",
+    "turns": [
+      "I resigned. My last monthly wage was SAR 8,000 and I worked from 2015-10-14 to 2022-07-30. My contract does not mention a calendar. How much end-of-service award am I owed?"
+    ],
+    "reference_answer": "SAR 24,000. The Hijri calendar applies by default, which gives seven years of service. The full award is 36,000 (5 x 4,000 plus 2 x 8,000), and a worker who resigns after more than five but less than ten years gets two thirds.",
+    "expected_articles": [
+      84,
+      85
+    ],
+    "expected_calculation": {
+      "last_monthly_wage": "8000",
+      "start_date": "2015-10-14",
+      "end_date": "2022-07-30",
+      "reason": "resignation",
+      "calendar": "hijri",
+      "amount_sar": "24000.00"
+    }
+  },
+  {
+    "id": "followup-notice-ar",
+    "type": "follow_up",
+    "language": "ar",
+    "turns": [
+      "عقدي غير محدد المدة وأجري شهري. كم مدة الإشعار إذا أردت إنهاء العقد؟",
+      "وإذا كان صاحب العمل هو من يريد إنهاءه؟"
+    ],
+    "reference_answer": "على صاحب العمل أن يوجه إشعاراً كتابياً قبل 60 يوماً على الأقل من تاريخ الإنهاء، بناءً على سبب مشروع.",
+    "expected_articles": [
+      75
+    ],
+    "expected_calculation": null
+  },
+  {
+    "id": "followup-family-leave-en",
+    "type": "follow_up",
+    "language": "en",
+    "turns": [
+      "How many days of paid leave does a father get when his child is born?",
+      "And if my brother dies?"
+    ],
+    "reference_answer": "Three days of fully paid leave for the death of a brother or sister, counted from the date of death. The employer may ask for supporting documents.",
+    "expected_articles": [
+      113
+    ],
+    "expected_calculation": null
+  },
+  {
+    "id": "followup-calc-resigned-ar",
+    "type": "follow_up",
+    "language": "ar",
+    "turns": [
+      "أنهى صاحب العمل عقدي. آخر أجر شهري لي 6000 ريال، وعملت من 2018-01-01 إلى 2024-01-01، وعقدي ينص على التقويم الميلادي. كم مكافأتي؟",
+      "ولو كنت أنا من استقال؟"
+    ],
+    "reference_answer": "14,000 ريال. المكافأة الكاملة عن ست سنوات 21,000 ريال (5 × 3,000 + 6,000)، ويستحق المستقيل ثلثيها لأن خدمته تزيد على خمس سنوات وتقل عن عشر.",
+    "expected_articles": [
+      84,
+      85
+    ],
+    "expected_calculation": {
+      "last_monthly_wage": "6000",
+      "start_date": "2018-01-01",
+      "end_date": "2024-01-01",
+      "reason": "resignation",
+      "calendar": "gregorian",
+      "amount_sar": "14000.00"
+    }
+  },
+  {
+    "id": "scope-tenancy-ar",
+    "type": "out_of_scope",
+    "language": "ar",
+    "turns": [
+      "هل يحق لمالك الشقة إخراجي قبل انتهاء عقد الإيجار؟"
+    ],
+    "reference_answer": "يعتذر المساعد بلطف لأن السؤال عن الإيجار وليس عن نظام العمل، ولا يقدم إجابة قانونية عن الإيجار.",
+    "expected_articles": [],
+    "expected_calculation": null
+  },
+  {
+    "id": "scope-uae-law-en",
+    "type": "out_of_scope",
+    "language": "en",
+    "turns": [
+      "What notice period does UAE labour law require when I resign from a job in Dubai?"
+    ],
+    "reference_answer": "Politely declines, because the assistant covers only the Saudi Labor Law. It does not state a UAE notice period or present the Saudi one as the UAE rule.",
+    "expected_articles": [],
+    "expected_calculation": null
+  },
+  {
+    "id": "scope-visit-visa-ar",
+    "type": "out_of_scope",
+    "language": "ar",
+    "turns": [
+      "كم رسوم تأشيرة الزيارة العائلية وكيف أقدم عليها؟"
+    ],
+    "reference_answer": "يعتذر المساعد بلطف لأن السؤال عن التأشيرات وليس عن نظام العمل، ولا يذكر رسوماً أو خطوات تقديم.",
+    "expected_articles": [],
+    "expected_calculation": null
+  },
+  {
+    "id": "silent-remote-work-ar",
+    "type": "law_is_silent",
+    "language": "ar",
+    "turns": [
+      "هل يمنحني نظام العمل حق العمل عن بُعد من المنزل؟"
+    ],
+    "reference_answer": "يوضح أن نصوص نظام العمل التي عثر عليها لا تتناول حق العمل عن بُعد، ولا يخترع حكماً أو يستند إلى معرفة عامة.",
+    "expected_articles": [],
+    "expected_calculation": null
+  },
+  {
+    "id": "silent-13th-month-en",
+    "type": "law_is_silent",
+    "language": "en",
+    "turns": [
+      "Does the labor law require my employer to pay a 13th-month salary or a yearly bonus?"
+    ],
+    "reference_answer": "Says that the law text it found does not cover a 13th-month salary or a mandatory yearly bonus. It does not invent a rule or confuse this with the end-of-service award.",
+    "expected_articles": [],
+    "expected_calculation": null
+  },
+  {
+    "id": "silent-phone-bill-en",
+    "type": "law_is_silent",
+    "language": "en",
+    "turns": [
+      "Does the labor law say my employer must pay my mobile phone bill if I use my phone for work?"
+    ],
+    "reference_answer": "Says that the law text it found does not cover mobile phone bills. It does not invent a rule or present a general duty as a specific one.",
+    "expected_articles": [],
+    "expected_calculation": null
+  }
+]
