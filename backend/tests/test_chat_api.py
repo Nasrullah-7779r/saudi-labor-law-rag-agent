@@ -2,15 +2,20 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
-from fakes import FailingChatResponder, RecordingChatMetrics
+from fakes import FailingChatResponder, RecordingChatMetrics, RecordingChatResponder
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.types import Message, Scope
 
 from labor_law_agent.api import create_app
-from labor_law_agent.chat import ChatResponder, StubChatResponder
+from labor_law_agent.chat import ChatResponder, ChatTurn, StubChatResponder
+from labor_law_agent.stream_events import StreamPart
 
 
 def _client(responder: ChatResponder) -> TestClient:
@@ -165,3 +170,69 @@ def test_chat_midstream_failure_still_reports_turn_finished() -> None:
     input_tokens, output_tokens, latency_ms = metrics.turns[0]
     assert (input_tokens, output_tokens) == (0, 0)
     assert latency_ms > 0
+
+
+def _post_chat_recording_sends(app: FastAPI, log: list[str]) -> None:
+    """Drive POST /chat over raw ASGI, appending each body frame to ``log`` as it is sent.
+
+    TestClient buffers the whole body, so it can't show what happens before the stream ends.
+    """
+    scope: Scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1",
+        "method": "POST",
+        "scheme": "http",
+        "path": "/chat",
+        "raw_path": b"/chat",
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(b"content-type", b"application/json")],
+        "client": ("127.0.0.1", 1234),
+        "server": ("testserver", 80),
+    }
+
+    async def receive() -> Message:
+        return {"type": "http.request", "body": b'{"message": "hello"}', "more_body": False}
+
+    async def send(message: Message) -> None:
+        if message["type"] != "http.response.body":
+            return
+        body = message.get("body", b"").decode()
+        if body:
+            event = _events(body)[0]
+            log.append(f"sent {event if isinstance(event, str) else event['type']}")
+        if not message.get("more_body", False):
+            log.append("stream end")
+
+    asyncio.run(app(scope, receive, send))
+
+
+class _LoggingChatResponder(RecordingChatResponder):
+    def __init__(self, log: list[str]) -> None:
+        super().__init__()
+        self._log = log
+
+    async def respond(self, turn: ChatTurn) -> AsyncIterator[StreamPart]:
+        async for part in super().respond(turn):
+            yield part
+        self._log.append("responder finished")
+
+
+def test_chat_flushes_traces_once_after_responder_and_before_stream_ends() -> None:
+    log: list[str] = []
+    app = create_app(_LoggingChatResponder(log), flush_traces=lambda: log.append("flush"))
+    _post_chat_recording_sends(app, log)
+    assert log.count("flush") == 1
+    flushed_at = log.index("flush")
+    assert log.index("responder finished") < flushed_at
+    assert log.index("sent finish") < flushed_at
+    assert flushed_at < log.index("sent [DONE]") < log.index("stream end")
+
+
+def test_chat_midstream_failure_still_flushes_traces_once() -> None:
+    log: list[str] = []
+    app = create_app(FailingChatResponder(), flush_traces=lambda: log.append("flush"))
+    _post_chat_recording_sends(app, log)
+    assert log.count("flush") == 1
+    assert log.index("sent error") < log.index("flush") < log.index("sent [DONE]")
