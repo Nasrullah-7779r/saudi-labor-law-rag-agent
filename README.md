@@ -124,6 +124,21 @@ cd backend
 uv run python -m labor_law_agent.evals agreement --hand-check hand_check.csv --answers answers.json
 ```
 
+#### Test a prompt change before merging
+
+The `Eval` workflow only runs from `main` (the AWS role trusts no other branch), and a merge to `main` deploys. To measure a change to the prompt, tools, search or model before it goes live, run the same suite from your branch with your own AWS login:
+
+```bash
+cd backend
+read -s "LANGSMITH_API_KEY?LangSmith service key: " && export LANGSMITH_API_KEY  # zsh
+AWS_PROFILE=my-aws AWS_REGION=us-east-1 \
+PINECONE_INDEX_NAME=saudi-labor-law \
+PINECONE_API_KEY_SECRET_ID=saudi-labor-law-rag-agent/pinecone-api-key \
+  uv run python -m labor_law_agent.evals run --model haiku --output-dir /tmp/nizam-eval
+```
+
+It costs the same as a workflow run. Read `/tmp/nizam-eval/report.md`: it shows the change against the baseline and lists every failed answer. Merge if the change helped, and commit the new `summary.json` as `backend/evals/baseline.json` in the same pull request.
+
 ### Public chat UI
 
 `frontend/` is a Vite + React page using AI SDK UI's custom-backend SSE protocol.
