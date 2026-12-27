@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import time
 import uuid
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Annotated, Literal
 
 from aws_lambda_powertools import Logger
@@ -98,6 +98,7 @@ async def _message_stream(
     guard: UsageGuard | None,
     admission: Admission | None,
     metrics: ChatMetrics,
+    flush_traces: Callable[[], None] | None,
 ) -> AsyncIterator[str]:
     started = time.perf_counter()
     input_tokens = output_tokens = 0
@@ -133,6 +134,9 @@ async def _message_stream(
         },
     )
     yield encode_sse(FinishPart())
+    # Must run before the stream closes: Lambda freezes the process right after that.
+    if flush_traces is not None:
+        await asyncio.to_thread(flush_traces)
     yield SSE_DONE
 
 
@@ -141,10 +145,12 @@ def create_app(
     guard: UsageGuard | None = None,
     cors_origins: tuple[str, ...] = (),
     metrics: ChatMetrics | None = None,
+    flush_traces: Callable[[], None] | None = None,
 ) -> FastAPI:
     """``guard=None`` disables quotas (stub app, tests that don't exercise them).
 
-    ``metrics=None`` emits no metrics.
+    ``metrics=None`` emits no metrics. ``flush_traces`` is called once per turn, after the last
+    message part and before the stream closes; it must not raise.
     """
     chat_metrics: ChatMetrics = metrics if metrics is not None else NoChatMetrics()
     app = FastAPI(title="Saudi Labor Law RAG Agent")
@@ -187,7 +193,7 @@ def create_app(
                 )
         turn = ChatTurn(message=request.message, thread_id=request.thread_id or uuid.uuid4().hex)
         return StreamingResponse(
-            _message_stream(responder, turn, guard, admission, chat_metrics),
+            _message_stream(responder, turn, guard, admission, chat_metrics, flush_traces),
             media_type="text/event-stream",
             headers={
                 UI_MESSAGE_STREAM_HEADER: UI_MESSAGE_STREAM_VERSION,

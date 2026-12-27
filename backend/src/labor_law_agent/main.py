@@ -8,7 +8,8 @@ Env (set by Terraform): ``CHAT_MODEL_ID`` (fallback), ``CHAT_MODEL_PARAMETER_NAM
 
 LangSmith tracing: LangChain traces every run when ``LANGSMITH_TRACING=true`` and
 ``LANGSMITH_API_KEY`` are in the environment. Terraform sets the first (plus
-``LANGCHAIN_CALLBACKS_BACKGROUND=false`` so traces are sent before Lambda freezes the process);
+``LANGCHAIN_CALLBACKS_BACKGROUND=false`` so callbacks finish within the turn; the traces themselves
+are sent by ``flush_langsmith_traces`` before the response stream closes);
 ``build_app`` loads the key from Secrets Manager into the environment before any model runs
 (https://docs.langchain.com/langsmith/trace-with-langchain).
 
@@ -43,6 +44,7 @@ from labor_law_agent.api import create_app
 from labor_law_agent.chat_metrics import CloudWatchChatMetrics
 from labor_law_agent.chat_model_switch import ChatModelSelector, SwitchingAgentProvider
 from labor_law_agent.ingest.embeddings import COHERE_MULTILINGUAL_MODEL_ID
+from labor_law_agent.langsmith_flush import flush_langsmith_traces
 from labor_law_agent.retrieval import PineconeLawRetriever
 from labor_law_agent.usage_guard import DynamoUsageGuard, UsageLimits
 
@@ -140,6 +142,9 @@ def build_app(settings: AgentSettings) -> FastAPI:
         responder, guard,
         cors_origins=(settings.frontend_origin,) if settings.frontend_origin else (),
         metrics=CloudWatchChatMetrics(),
+        flush_traces=(
+            flush_langsmith_traces if os.environ.get("LANGSMITH_TRACING") == "true" else None
+        ),
     )
 
 

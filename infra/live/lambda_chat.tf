@@ -127,7 +127,7 @@ resource "aws_lambda_function" "chat" {
       LANGSMITH_TRACING            = "true"
       LANGSMITH_PROJECT            = local.name
       LANGSMITH_API_KEY_SECRET_ID  = aws_secretsmanager_secret.langsmith_api_key.name
-      # Send traces before the response ends; Lambda may freeze the process right after.
+      # Run callbacks within the turn; the app flushes the traces before the stream closes.
       LANGCHAIN_CALLBACKS_BACKGROUND = "false"
     }
   }
