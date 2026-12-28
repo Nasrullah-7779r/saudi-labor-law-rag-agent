@@ -27,7 +27,7 @@ from labor_law_agent.evals.questions import EvalQuestion
 from labor_law_agent.evals.report import ScoredAnswer
 
 DATASET_NAME = "saudi-labor-law-questions"
-# Low, to stay under Bedrock's per-minute limits.
+# Requests per minute are limited on the models themselves (see ``__main__``).
 MAX_CONCURRENT_QUESTIONS = 3
 
 

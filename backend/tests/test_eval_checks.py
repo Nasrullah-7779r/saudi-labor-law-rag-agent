@@ -45,7 +45,7 @@ def _run(answer: str = "", requests: list[EndOfServiceRequest] | None = None) ->
         calculator_requests=requests or [],
         calculator_results=[],
         usage=TokenUsage(),
-        latency_seconds=0,
+        model_seconds=0,
     )
 
 
