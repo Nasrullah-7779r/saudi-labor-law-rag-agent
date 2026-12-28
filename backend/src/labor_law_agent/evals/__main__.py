@@ -20,6 +20,8 @@ from pathlib import Path
 
 import boto3
 from langchain.chat_models import init_chat_model
+from langchain_core.language_models import BaseChatModel
+from langchain_core.rate_limiters import InMemoryRateLimiter
 from langgraph.checkpoint.memory import InMemorySaver
 from langsmith import Client
 from pydantic import TypeAdapter
@@ -44,8 +46,30 @@ AGENT_MODEL_IDS = {
 JUDGE_MODEL_ID = "us.anthropic.claude-opus-4-6-v1"
 AGENT_MAX_OUTPUT_TOKENS = 1024  # keep in sync with infra chat_max_output_tokens
 JUDGE_MAX_OUTPUT_TOKENS = 1024
+# This AWS account's Bedrock quotas on 2026-12-28 are 10 requests a minute for Haiku 4.5 and
+# Sonnet 4.6, and 5 for Opus 4.6. Stay below them; the live chat shares the Haiku quota.
+AGENT_REQUESTS_PER_MINUTE = 8
+JUDGE_REQUESTS_PER_MINUTE = 4
+# For throttling that pacing alone does not prevent. Total attempts, with botocore's backoff.
+MAX_ATTEMPTS = 8
 EVALS_DIR = Path("evals")  # relative to backend/
 SCORED_ANSWERS = TypeAdapter(list[ScoredAnswer])
+
+
+def _paced_bedrock_model(
+    model_id: str, *, max_tokens: int, requests_per_minute: float, temperature: float | None = None
+) -> BaseChatModel:
+    """https://docs.langchain.com/langsmith/handle-model-rate-limiting"""
+    return init_chat_model(
+        model_id,
+        model_provider="bedrock_converse",
+        max_tokens=max_tokens,
+        temperature=temperature,
+        max_retries=MAX_ATTEMPTS,
+        rate_limiter=InMemoryRateLimiter(
+            requests_per_second=requests_per_minute / 60, max_bucket_size=1
+        ),
+    )
 
 
 async def _run(model_id: str, output_dir: Path) -> None:
@@ -55,16 +79,18 @@ async def _run(model_id: str, output_dir: Path) -> None:
     )["SecretString"]
     retriever = open_pinecone_law_retriever(pinecone_api_key, os.environ["PINECONE_INDEX_NAME"])
     agent = build_agent(
-        init_chat_model(
-            model_id, model_provider="bedrock_converse", max_tokens=AGENT_MAX_OUTPUT_TOKENS
+        _paced_bedrock_model(
+            model_id,
+            max_tokens=AGENT_MAX_OUTPUT_TOKENS,
+            requests_per_minute=AGENT_REQUESTS_PER_MINUTE,
         ),
         retriever,
         InMemorySaver(),
     )
-    judge_model = init_chat_model(
+    judge_model = _paced_bedrock_model(
         JUDGE_MODEL_ID,
-        model_provider="bedrock_converse",
         max_tokens=JUDGE_MAX_OUTPUT_TOKENS,
+        requests_per_minute=JUDGE_REQUESTS_PER_MINUTE,
         temperature=0,
     )
     answers = await run_experiment(

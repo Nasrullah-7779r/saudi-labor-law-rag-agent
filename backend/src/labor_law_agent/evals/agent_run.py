@@ -7,7 +7,6 @@ of ``search_labor_law`` (see ``labor_law_agent.agent``).
 
 from __future__ import annotations
 
-import time
 from typing import Any
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
@@ -31,7 +30,9 @@ class AgentRun(BaseModel):
     calculator_requests: list[EndOfServiceRequest]  # valid calls made in the scored turn
     calculator_results: list[str]  # calculator output from every turn, as the model saw it
     usage: TokenUsage  # answering calls in every turn; excludes embeddings and history summaries
-    latency_seconds: float  # the scored turn only
+    # Bedrock's own time for the scored turn's model calls. Not wall time, which would include the
+    # eval's wait for its rate limit; leaves out search and calculator time.
+    model_seconds: float
 
 
 def _calculator_requests(messages: list[Any]) -> list[EndOfServiceRequest]:
@@ -49,20 +50,25 @@ def _calculator_requests(messages: list[Any]) -> list[EndOfServiceRequest]:
     return requests
 
 
+def _model_seconds(message: Any) -> float:
+    """langchain-aws 1.9 reports Converse's ``metrics.latencyMs`` as a one-item list."""
+    if not isinstance(message, AIMessage):
+        return 0.0
+    latency_ms = message.response_metadata.get("metrics", {}).get("latencyMs", 0)
+    return (sum(latency_ms) if isinstance(latency_ms, list) else latency_ms) / 1000
+
+
 async def run_agent(agent: CompiledStateGraph[Any], question: EvalQuestion) -> AgentRun:
     """``agent`` needs a checkpointer: turns share one new thread."""
     articles: dict[int, RetrievedArticle] = {}
     calculator_results: list[str] = []
     usage = TokenUsage()
     turn_messages: list[Any] = []
-    latency = 0.0
     seen_ids: set[str | None] = set()
     config: Any = {"configurable": {"thread_id": f"eval-{question.id}"}}
 
     for text in question.turns:
-        started = time.perf_counter()
         state = await agent.ainvoke({"messages": [HumanMessage(text)]}, config)
-        latency = time.perf_counter() - started
         # The state holds the whole thread; keep only the messages this turn added.
         turn_messages = [m for m in state["messages"] if m.id not in seen_ids]
         seen_ids.update(m.id for m in turn_messages)
@@ -85,5 +91,5 @@ async def run_agent(agent: CompiledStateGraph[Any], question: EvalQuestion) -> A
         calculator_requests=_calculator_requests(turn_messages),
         calculator_results=calculator_results,
         usage=usage,
-        latency_seconds=latency,
+        model_seconds=sum(_model_seconds(m) for m in turn_messages),
     )

@@ -54,7 +54,7 @@ class EvalSummary(BaseModel):
     scores: dict[str, dict[str, Score]]  # group -> metric -> score
     agent_cost_usd: float
     judge_cost_usd: float
-    mean_latency_seconds: float
+    mean_model_seconds: float
 
 
 def _cost(usages: Iterable[TokenUsage], model_id: str) -> float:
@@ -92,7 +92,7 @@ def summarize(
         scores=scores,
         agent_cost_usd=_cost((r.usage for r in runs), model_id),
         judge_cost_usd=_cost((a.judge_usage for a in answers), judge_model_id),
-        mean_latency_seconds=mean(r.latency_seconds for r in runs) if runs else 0.0,
+        mean_model_seconds=mean(r.model_seconds for r in runs) if runs else 0.0,
     )
 
 
@@ -134,7 +134,7 @@ def render_markdown(
         "",
         (
             f"Agent cost ${summary.agent_cost_usd:.2f}, judge cost ${summary.judge_cost_usd:.2f}, "
-            f"mean answer time {summary.mean_latency_seconds:.1f} s."
+            f"mean model time per answer {summary.mean_model_seconds:.1f} s."
         ),
         "",
         "## Failures",

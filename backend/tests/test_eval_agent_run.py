@@ -6,6 +6,7 @@ import asyncio
 from datetime import date
 from typing import Any
 
+import pytest
 from fakes import InMemoryLawRetriever, ScriptedChatModel
 from langchain_core.messages import AIMessage
 from langgraph.checkpoint.memory import InMemorySaver
@@ -29,12 +30,17 @@ ARTICLES = [
 
 
 def _message(
-    content: str = "", *, tokens: tuple[int, int], call: tuple[str, dict[str, Any]] | None = None
+    content: str = "",
+    *,
+    tokens: tuple[int, int],
+    latency_ms: int | list[int],
+    call: tuple[str, dict[str, Any]] | None = None,
 ) -> AIMessage:
     calls = [{"name": call[0], "args": call[1], "id": f"call-{tokens[0]}"}] if call else []
     return AIMessage(
         content=content,
         tool_calls=calls,
+        response_metadata={"metrics": {"latencyMs": latency_ms}},
         usage_metadata={
             "input_tokens": tokens[0],
             "output_tokens": tokens[1],
@@ -57,12 +63,16 @@ def _calculation(wage: str) -> tuple[str, dict[str, Any]]:
 def test_two_turn_question_records_the_right_scope_per_field() -> None:
     model = ScriptedChatModel(
         script=[
-            _message(tokens=(100, 1), call=(SEARCH_TOOL_NAME, {"query": "التجربة"})),
-            _message(tokens=(200, 2), call=_calculation("6000")),
-            _message("first answer", tokens=(300, 3)),
-            _message(tokens=(400, 4), call=(SEARCH_TOOL_NAME, {"query": "الإشعار"})),
-            _message(tokens=(500, 5), call=_calculation("10000")),
-            _message("second answer", tokens=(600, 6)),
+            _message(
+                tokens=(100, 1), latency_ms=[1000], call=(SEARCH_TOOL_NAME, {"query": "التجربة"})
+            ),
+            _message(tokens=(200, 2), latency_ms=2000, call=_calculation("6000")),
+            _message("first answer", tokens=(300, 3), latency_ms=[3000]),
+            _message(
+                tokens=(400, 4), latency_ms=[400], call=(SEARCH_TOOL_NAME, {"query": "الإشعار"})
+            ),
+            _message(tokens=(500, 5), latency_ms=500, call=_calculation("10000")),
+            _message("second answer", tokens=(600, 6), latency_ms=[600]),
         ]
     )
     agent = build_agent(model, InMemoryLawRetriever(ARTICLES), InMemorySaver())
@@ -82,3 +92,4 @@ def test_two_turn_question_records_the_right_scope_per_field() -> None:
     assert [r.last_monthly_wage for r in run.calculator_requests] == [10000]
     assert len(run.calculator_results) == 2
     assert run.usage == TokenUsage(input_tokens=2100, output_tokens=21)
+    assert run.model_seconds == pytest.approx(1.5)  # the second turn's three calls

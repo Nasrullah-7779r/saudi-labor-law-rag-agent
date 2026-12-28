@@ -33,7 +33,7 @@ def _answer(question_id: str, scores: dict[str, bool], **fields: object) -> Scor
         calculator_requests=[],
         calculator_results=[],
         usage=TokenUsage(input_tokens=1_000_000),
-        latency_seconds=2,
+        model_seconds=2,
     )
     question = next(q for q in QUESTIONS if q.id == question_id)
     return ScoredAnswer.model_validate(

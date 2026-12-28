@@ -111,11 +111,11 @@ The manual `Eval` workflow (Actions → Eval → Run workflow) asks a model ever
 - **Judge** (Claude Opus 4.6, one call per answer): correctness, groundedness, retrieval relevance. The scoring rules are `JUDGE_PROMPT` in `backend/src/labor_law_agent/evals/judge.py`.
 - **Exact checks**: expected articles cited, calculator inputs, SAR amount.
 
-It needs the repository secret `LANGSMITH_API_KEY` (a LangSmith service key) and `infra/bootstrap` applied. A run costs roughly $1 and counts toward the monthly AWS budget, which stops the live chat at 100%. It is not a deploy gate: with 3 questions per type, small score changes are noise, so read the failures.
+It needs the repository secret `LANGSMITH_API_KEY` (a LangSmith service key) and `infra/bootstrap` applied. A run takes about 5 to 10 minutes, because it stays under this account's Bedrock limits (10 requests a minute for Haiku 4.5, 5 for Opus 4.6). It costs roughly $1 and counts toward the monthly AWS budget, which stops the live chat at 100%. It is not a deploy gate: with 3 questions per type, small score changes are noise, so read the failures.
 
 Each run uploads an artifact with:
 
-- `report.md`: scores overall, by language and by type, plus cost and answer time. Shows the change against `backend/evals/baseline.json` if that file exists.
+- `report.md`: scores overall, by language and by type, plus cost and model time. Shows the change against `backend/evals/baseline.json` if that file exists.
 - `summary.json`: commit it as `backend/evals/baseline.json` to make a run the baseline.
 - `hand_check.csv`: 15 answers without the judge's verdicts. Fill in `your_verdict` (`correct` or `wrong`) before opening the report, then measure how often the judge agrees:
 
