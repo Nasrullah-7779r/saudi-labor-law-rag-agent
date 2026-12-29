@@ -39,8 +39,9 @@ MODEL_NODE = "model"
 TOOLS_NODE = "tools"
 EXCERPT_CHARS = 300
 _KNOWN_TOOLS: tuple[str, ...] = get_args(ToolName)
-# "Article 84" / "المادة 84" / "المادة ٨٤", the citation forms the system prompt asks for.
-_CITED_ARTICLE_RE = re.compile(r"(?:Article|Art\.|المادة)\s*([0-9٠-٩]+)", re.IGNORECASE)
+# "Article 84" / "المادة 84" / "المادة ٨٤", the citation forms the system prompt asks for, and
+# "للمادة 84": the prefix "ل" ("according to Article 84") drops the alef of "المادة".
+_CITED_ARTICLE_RE = re.compile(r"(?:Article|Art\.|(?:ال|لل)مادة)\s*([0-9٠-٩]+)", re.IGNORECASE)
 _ARABIC_INDIC = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
 
 
