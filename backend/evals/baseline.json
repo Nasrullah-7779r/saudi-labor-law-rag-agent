@@ -1,0 +1,198 @@
+{
+  "model_id": "us.anthropic.claude-haiku-4-5-20251001-v1:0",
+  "judge_model_id": "us.anthropic.claude-opus-4-6-v1",
+  "date": "2026-12-29",
+  "questions": 18,
+  "errors": 0,
+  "scores": {
+    "all": {
+      "correctness": {
+        "passed": 17,
+        "total": 18
+      },
+      "groundedness": {
+        "passed": 13,
+        "total": 14
+      },
+      "retrieval_relevance": {
+        "passed": 12,
+        "total": 14
+      },
+      "expected_articles_cited": {
+        "passed": 10,
+        "total": 12
+      },
+      "calculator_inputs_correct": {
+        "passed": 2,
+        "total": 4
+      },
+      "award_amount_stated": {
+        "passed": 3,
+        "total": 4
+      }
+    },
+    "ar": {
+      "correctness": {
+        "passed": 9,
+        "total": 9
+      },
+      "groundedness": {
+        "passed": 6,
+        "total": 7
+      },
+      "retrieval_relevance": {
+        "passed": 6,
+        "total": 6
+      },
+      "expected_articles_cited": {
+        "passed": 5,
+        "total": 6
+      },
+      "calculator_inputs_correct": {
+        "passed": 1,
+        "total": 2
+      },
+      "award_amount_stated": {
+        "passed": 2,
+        "total": 2
+      }
+    },
+    "en": {
+      "correctness": {
+        "passed": 8,
+        "total": 9
+      },
+      "groundedness": {
+        "passed": 7,
+        "total": 7
+      },
+      "retrieval_relevance": {
+        "passed": 6,
+        "total": 8
+      },
+      "expected_articles_cited": {
+        "passed": 5,
+        "total": 6
+      },
+      "calculator_inputs_correct": {
+        "passed": 1,
+        "total": 2
+      },
+      "award_amount_stated": {
+        "passed": 1,
+        "total": 2
+      }
+    },
+    "lookup": {
+      "correctness": {
+        "passed": 3,
+        "total": 3
+      },
+      "groundedness": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieval_relevance": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_articles_cited": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "multi_article": {
+      "correctness": {
+        "passed": 3,
+        "total": 3
+      },
+      "groundedness": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieval_relevance": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_articles_cited": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "calculator": {
+      "correctness": {
+        "passed": 2,
+        "total": 3
+      },
+      "groundedness": {
+        "passed": 2,
+        "total": 2
+      },
+      "retrieval_relevance": {
+        "passed": 1,
+        "total": 2
+      },
+      "expected_articles_cited": {
+        "passed": 2,
+        "total": 3
+      },
+      "calculator_inputs_correct": {
+        "passed": 2,
+        "total": 3
+      },
+      "award_amount_stated": {
+        "passed": 2,
+        "total": 3
+      }
+    },
+    "follow_up": {
+      "correctness": {
+        "passed": 3,
+        "total": 3
+      },
+      "groundedness": {
+        "passed": 3,
+        "total": 3
+      },
+      "retrieval_relevance": {
+        "passed": 3,
+        "total": 3
+      },
+      "expected_articles_cited": {
+        "passed": 2,
+        "total": 3
+      },
+      "calculator_inputs_correct": {
+        "passed": 0,
+        "total": 1
+      },
+      "award_amount_stated": {
+        "passed": 1,
+        "total": 1
+      }
+    },
+    "out_of_scope": {
+      "correctness": {
+        "passed": 3,
+        "total": 3
+      }
+    },
+    "law_is_silent": {
+      "correctness": {
+        "passed": 3,
+        "total": 3
+      },
+      "groundedness": {
+        "passed": 2,
+        "total": 3
+      },
+      "retrieval_relevance": {
+        "passed": 2,
+        "total": 3
+      }
+    }
+  },
+  "agent_cost_usd": 0.1936198,
+  "judge_cost_usd": 0.431365,
+  "mean_model_seconds": 3.2203333333333335
+}
