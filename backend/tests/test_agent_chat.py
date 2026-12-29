@@ -9,6 +9,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fakes import InMemoryLawRetriever, ScriptedChatModel
 from fastapi.testclient import TestClient
 from langchain_core.callbacks import CallbackManagerForLLMRun
@@ -155,7 +156,16 @@ def test_agent_citation_excerpt_is_truncated_for_long_articles() -> None:
     assert long_article.text_ar.startswith(excerpt.rstrip("…"))
 
 
-def test_agent_cites_only_retrieved_articles_the_answer_names() -> None:
+@pytest.mark.parametrize(
+    "answer",
+    [
+        "Pay is due on time (Article 4).",
+        "وفقاً للمادة 4 يستحق العامل الأجر في موعده.",
+        "وفقاً للمادة ٤ يستحق العامل الأجر في موعده.",
+    ],
+    ids=["english", "arabic-li-prefix", "arabic-li-prefix-indic-digits"],
+)
+def test_agent_cites_only_retrieved_articles_the_answer_names(answer: str) -> None:
     class _Two:
         def search(self, query: str, k: int = 4) -> list[RetrievedArticle]:
             return [
@@ -163,9 +173,7 @@ def test_agent_cites_only_retrieved_articles_the_answer_names() -> None:
                 RetrievedArticle(article_no=7, chapter=None, text_ar="نص السابعة", score=0.8),
             ]
 
-    events = _chat(
-        [_tool_turn("x"), _answer_turn("Pay is due on time (Article 4).")], retriever=_Two()
-    )
+    events = _chat([_tool_turn("x"), _answer_turn(answer)], retriever=_Two())
     items = _of_type(events, "data-citations")[0]["data"]["citations"]
     assert [c["article_no"] for c in items] == [4]
 
