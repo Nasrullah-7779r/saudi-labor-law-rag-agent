@@ -124,6 +124,29 @@ cd backend
 uv run python -m labor_law_agent.evals agreement --hand-check hand_check.csv --answers answers.json
 ```
 
+#### Results
+
+Claude Haiku 4.5 (the live model), 18 questions, **one run** on 2026-12-29, saved as `backend/evals/baseline.json`. Answers change from run to run, so a difference of one or two questions can be chance.
+
+| Check | All | Arabic | English |
+| --- | --- | --- | --- |
+| Correct (judge) | 17/18 | 9/9 | 8/9 |
+| Supported by the law text (judge) | 13/14 | 6/7 | 7/7 |
+| Search found the needed articles (judge) | 12/14 | 6/6 | 6/8 |
+| Expected articles cited | 10/12 | 5/6 | 5/6 |
+| Calculator inputs correct | 2/4 | 1/2 | 1/2 |
+| SAR amount stated | 3/4 | 2/2 | 1/2 |
+
+The model took 3.2 s per answer on average (model time only). The run cost $0.19 for the answers and $0.43 for the judge.
+
+Known failures:
+
+- Asked for an end-of-service award, the agent once asked the user to confirm the Hijri calendar instead of applying it by default and giving the amount.
+- In one follow-up it gave the right award but worked it out itself instead of using the calculator.
+- On remote work it correctly said the law gives no such right, then added a claim the retrieved articles do not support.
+
+**Is the judge right?** The owner marked 14 answers from an earlier run (2026-12-28) before seeing the judge's verdicts: 6 in English and 8 Arabic ones through an English translation made by an AI assistant. For one of the 14, the owner asked the assistant's opinion first. The judge agreed on 11. The other 3 were follow-up questions that the judge failed by mistake, because it was not told that the first message had already been answered. After that fix it agreed on those 3 as well, but the fix was made with them in view, so this is not independent proof.
+
 #### Test a prompt change before merging
 
 The `Eval` workflow only runs from `main` (the AWS role trusts no other branch), and a merge to `main` deploys. To measure a change to the prompt, tools, search or model before it goes live, run the same suite from your branch with your own AWS login:
